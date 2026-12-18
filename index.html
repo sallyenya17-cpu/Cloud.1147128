@@ -1,0 +1,1453 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>遊戲雲 — 3D 互動遊戲大廳</title>
+    <style>
+      /* 全域泡泡字體與版面重置 */
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family:
+          "Fredoka", "Nunito", "Noto Sans TC", "PingFang TC",
+          "Microsoft JhengHei", sans-serif;
+        color: #264359;
+        user-select: none;
+        touch-action: none;
+        background: linear-gradient(
+          180deg,
+          #8ec5e8 0%,
+          #c8e3f2 48%,
+          #f4f1ea 100%
+        );
+        transition:
+          background 0.6s ease,
+          color 0.4s ease;
+      }
+      body.night {
+        color: #eef6fc;
+        background: linear-gradient(
+          180deg,
+          #131b2c 0%,
+          #22304d 52%,
+          #3a4a66 100%
+        );
+      }
+      #canvas-wrap {
+        width: 100%;
+        height: 100%;
+        position: relative;
+      }
+
+      /* 雲朵上方懸浮遊戲按鈕層 */
+      #labels-layer {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 12;
+        overflow: hidden;
+      }
+      .cloud-tag {
+        position: absolute;
+        transform: translate(-50%, -140%);
+        background: #ffffff;
+        color: #264359;
+        border: 2.5px solid #6b90ad;
+        border-radius: 999px;
+        padding: 7px 16px;
+        font-size: 14px;
+        font-weight: 900;
+        -webkit-text-stroke: 0.6px #ffffff;
+        paint-order: stroke fill;
+        white-space: nowrap;
+        pointer-events: auto;
+        cursor: pointer;
+        box-shadow:
+          0 5px 0 #8fb0c7,
+          0 10px 18px rgba(34, 46, 66, 0.18);
+        transition:
+          transform 0.15s ease,
+          background 0.15s ease,
+          border-color 0.15s ease;
+      }
+      .cloud-tag:hover {
+        background: #f2f8fc;
+        transform: translate(-50%, -152%) scale(1.07);
+      }
+      body.night .cloud-tag {
+        background: #2b3d57;
+        color: #eef6fc;
+        border-color: #9cb8cf;
+        -webkit-text-stroke: 0.6px #1b283b;
+        box-shadow:
+          0 5px 0 #162233,
+          0 10px 18px rgba(0, 0, 0, 0.35);
+      }
+
+      /* 頂部控制列 */
+      .top-hud {
+        position: fixed;
+        top: 14px;
+        left: 18px;
+        right: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        z-index: 25;
+        pointer-events: none;
+      }
+
+      /* 左上「遊戲雲」：純文字泡泡體，免外部圖檔、不破圖、微幅浮動 */
+      .brand-title {
+        pointer-events: none;
+        font-size: 44px;
+        font-weight: 900;
+        letter-spacing: 5px;
+        line-height: 1.05;
+        color: #4f7fa1;
+        -webkit-text-stroke: 3px #ffffff;
+        paint-order: stroke fill;
+        text-shadow: 0 4px 0 rgba(34, 46, 66, 0.24);
+        animation: titleFloat 3.6s ease-in-out infinite;
+        transition:
+          color 0.35s ease,
+          -webkit-text-stroke-color 0.35s ease,
+          text-shadow 0.35s ease;
+      }
+      body.night .brand-title {
+        color: #d2eaf9;
+        -webkit-text-stroke: 3px #1e314a;
+        text-shadow: 0 4px 0 rgba(0, 0, 0, 0.55);
+      }
+      @keyframes titleFloat {
+        0%,
+        100% {
+          transform: translateY(0px) rotate(-1.2deg);
+        }
+        50% {
+          transform: translateY(-5px) rotate(1.2deg);
+        }
+      }
+
+      .switch-pill {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(255, 253, 250, 0.92);
+        backdrop-filter: blur(8px);
+        border: 2.5px solid #7d9cb5;
+        border-radius: 999px;
+        padding: 6px 12px 6px 10px;
+        box-shadow:
+          0 4px 0 rgba(77, 106, 128, 0.28),
+          0 8px 18px rgba(34, 46, 66, 0.14);
+      }
+      body.night .switch-pill {
+        background: rgba(30, 41, 58, 0.92);
+        border-color: #8fa3ba;
+        color: #eef6fc;
+        box-shadow:
+          0 4px 0 rgba(12, 19, 32, 0.65),
+          0 8px 18px rgba(0, 0, 0, 0.35);
+      }
+
+      /* 說明書：只留圖示＋文字，無外圈底框 */
+      .manual-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: none;
+        border: none;
+        box-shadow: none;
+        padding: 2px 4px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 800;
+        color: #264359;
+        cursor: pointer;
+        opacity: 0.92;
+        transition:
+          opacity 0.15s ease,
+          transform 0.15s ease;
+      }
+      .manual-btn:hover {
+        opacity: 1;
+        transform: translateY(-1px);
+      }
+      body.night .manual-btn {
+        color: #eef6fc;
+      }
+
+      .divider {
+        width: 2px;
+        height: 18px;
+        background: rgba(125, 156, 181, 0.55);
+        border-radius: 999px;
+        margin: 0 2px;
+      }
+
+      .ios-switch {
+        position: relative;
+        width: 48px;
+        height: 26px;
+        display: inline-block;
+        cursor: pointer;
+      }
+      .ios-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+      }
+      .ios-slider {
+        position: absolute;
+        inset: 0;
+        background: #cbd7e0;
+        border-radius: 999px;
+        transition: 0.25s;
+        border: 1.5px solid #96b0c4;
+      }
+      .ios-slider::before {
+        content: "";
+        position: absolute;
+        width: 20px;
+        height: 20px;
+        left: 2px;
+        bottom: 1.5px;
+        background: #ffffff;
+        border-radius: 50%;
+        transition: 0.25s;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+      }
+      input:checked + .ios-slider {
+        background: #557994;
+        border-color: #3f5e75;
+      }
+      input:checked + .ios-slider::before {
+        transform: translateX(22px);
+      }
+
+      /* 底部單橫列泡泡操作說明 */
+      .controls-bar {
+        position: fixed;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 22;
+        pointer-events: none;
+        background: rgba(255, 253, 250, 0.92);
+        backdrop-filter: blur(8px);
+        color: #264359;
+        border: 2.5px solid #7d9cb5;
+        border-radius: 999px;
+        padding: 7px 18px;
+        font-size: 13px;
+        font-weight: 900;
+        -webkit-text-stroke: 0.5px #ffffff;
+        paint-order: stroke fill;
+        white-space: nowrap;
+        max-width: calc(100% - 24px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        box-shadow:
+          0 4px 0 rgba(77, 106, 128, 0.25),
+          0 8px 18px rgba(34, 46, 66, 0.14);
+      }
+      body.night .controls-bar {
+        background: rgba(30, 41, 58, 0.92);
+        color: #eef6fc;
+        border-color: #8fa3ba;
+        -webkit-text-stroke: 0.5px #1b283b;
+        box-shadow:
+          0 4px 0 rgba(12, 19, 32, 0.65),
+          0 8px 18px rgba(0, 0, 0, 0.35);
+      }
+      .hint-mobile {
+        display: none;
+      }
+
+      /* 彈窗 */
+      .overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(34, 46, 66, 0.38);
+        backdrop-filter: blur(5px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 50;
+        padding: 16px;
+      }
+      .overlay.show {
+        display: flex;
+      }
+      .modal {
+        background: #fffdfa;
+        color: #264359;
+        border: 3px solid #7d9cb5;
+        border-radius: 26px;
+        padding: 24px 20px;
+        width: 100%;
+        max-width: 360px;
+        text-align: center;
+        box-shadow:
+          0 8px 0 #9db8cc,
+          0 18px 36px rgba(34, 46, 66, 0.25);
+      }
+      .modal.manual-modal {
+        max-width: 440px;
+        max-height: 82vh;
+        display: flex;
+        flex-direction: column;
+        text-align: left;
+      }
+      body.night .modal {
+        background: #26344a;
+        color: #eef6fc;
+        border-color: #9cb8cf;
+        box-shadow:
+          0 8px 0 #152030,
+          0 18px 36px rgba(0, 0, 0, 0.45);
+      }
+      .modal h2 {
+        font-size: 21px;
+        font-weight: 900;
+        margin-bottom: 8px;
+      }
+      .modal.manual-modal h2 {
+        text-align: center;
+        margin-bottom: 14px;
+      }
+      .modal p {
+        font-size: 14px;
+        font-weight: 700;
+        opacity: 0.9;
+        margin-bottom: 18px;
+        line-height: 1.55;
+      }
+      .qa-list {
+        overflow-y: auto;
+        padding-right: 4px;
+        margin-bottom: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .qa-item {
+        background: rgba(168, 213, 240, 0.25);
+        border: 2px solid rgba(125, 156, 181, 0.55);
+        border-radius: 16px;
+        padding: 11px 14px;
+      }
+      body.night .qa-item {
+        background: rgba(19, 27, 44, 0.5);
+        border-color: rgba(156, 184, 207, 0.4);
+      }
+      .qa-q {
+        font-size: 14px;
+        font-weight: 900;
+        margin-bottom: 4px;
+        color: #234057;
+      }
+      body.night .qa-q {
+        color: #eef6fc;
+      }
+      .qa-a {
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.5;
+        opacity: 0.9;
+      }
+      .modal-btns {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+      }
+      .btn-primary,
+      .btn-secondary {
+        border: 2px solid transparent;
+        border-radius: 999px;
+        padding: 10px 20px;
+        font-size: 14px;
+        font-weight: 900;
+        cursor: pointer;
+      }
+      .btn-primary {
+        background: #557994;
+        color: #fff;
+        box-shadow: 0 4px 0 #39556b;
+      }
+      .btn-primary:hover {
+        background: #46667e;
+      }
+      .btn-secondary {
+        background: #e6eef2;
+        color: #264359;
+        border-color: #9db8cc;
+        box-shadow: 0 4px 0 #b8ccd9;
+      }
+      body.night .btn-secondary {
+        background: #3b4f69;
+        color: #eef6fc;
+        border-color: #7d9cb5;
+        box-shadow: 0 4px 0 #233145;
+      }
+
+      /* 輕量提示吐司 */
+      .toast {
+        position: fixed;
+        top: 74px;
+        left: 50%;
+        transform: translateX(-50%) translateY(-8px);
+        background: #2c4c63;
+        color: #fff;
+        border: 2px solid #ffffff;
+        padding: 8px 20px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 900;
+        z-index: 60;
+        opacity: 0;
+        pointer-events: none;
+        transition: 0.2s;
+        box-shadow: 0 5px 0 rgba(20, 34, 48, 0.5);
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      @media (max-width: 600px) {
+        .top-hud {
+          left: 12px;
+          right: 10px;
+        }
+        .brand-title {
+          font-size: 32px;
+          letter-spacing: 3px;
+        }
+        .switch-pill {
+          gap: 5px;
+          padding: 5px 9px 5px 7px;
+        }
+        .manual-btn {
+          font-size: 12px;
+          padding: 2px 4px;
+        }
+        .ios-switch {
+          width: 42px;
+          height: 24px;
+        }
+        .ios-slider::before {
+          width: 18px;
+          height: 18px;
+        }
+        input:checked + .ios-slider::before {
+          transform: translateX(18px);
+        }
+        .cloud-tag {
+          padding: 6px 13px;
+          font-size: 12.5px;
+        }
+        .controls-bar {
+          font-size: 11.5px;
+          padding: 6px 13px;
+          bottom: 10px;
+        }
+        .hint-desktop {
+          display: none;
+        }
+        .hint-mobile {
+          display: inline;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="canvas-wrap"></div>
+    <div id="labels-layer"></div>
+
+    <div class="top-hud">
+      <div class="brand-title">遊戲雲</div>
+      <div class="switch-pill">
+        <button
+          id="manual-btn"
+          class="manual-btn"
+          type="button"
+          aria-label="開啟說明書"
+        >
+          <span>📖</span>
+          <span>說明書</span>
+        </button>
+        <span class="divider"></span>
+        <span id="theme-icon" title="白天／夜晚">☀️</span>
+        <label class="ios-switch" aria-label="切換白天與夜晚">
+          <input type="checkbox" id="night-toggle" />
+          <span class="ios-slider"></span>
+        </label>
+        <span id="sound-icon" title="音效開關">🔊</span>
+        <label class="ios-switch" aria-label="切換音效開關">
+          <input type="checkbox" id="sound-toggle" checked />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- 底部操作說明列 -->
+    <div class="controls-bar">
+      <span class="hint-desktop"
+        >滑鼠拖拉：旋轉視角 ｜ 滾輪：縮放遠近 ｜ 點擊雲上按鈕：進入遊戲</span
+      >
+      <span class="hint-mobile"
+        >單指滑動：旋轉視角 ｜ 雙指：縮放 ｜ 點雲按鈕：進遊戲</span
+      >
+    </div>
+
+    <!-- 說明書 Q&A 彈窗 -->
+    <div id="manual-overlay" class="overlay">
+      <div class="modal manual-modal">
+        <h2>📖 說明書與常見問題</h2>
+        <div class="qa-list" id="qa-list"></div>
+        <div class="modal-btns">
+          <button id="manual-close" class="btn-primary" type="button">
+            關閉
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 進入遊戲確認彈窗 -->
+    <div id="confirm-overlay" class="overlay">
+      <div class="modal">
+        <h2 id="confirm-title">遊戲名稱</h2>
+        <p id="confirm-desc">是否要進入這個遊戲呢？</p>
+        <div class="modal-btns">
+          <button id="confirm-yes" class="btn-primary">進入遊戲</button>
+          <button id="confirm-no" class="btn-secondary">先逛逛</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast">提示</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script>
+      const GAME_LINKS = {
+        game2048: "https://sallyenya17-cpu.github.io/2048.1147128/",
+        memory: "https://sallyenya17-cpu.github.io/concentration.1147128/",
+        chess: "https://sallyenya17-cpu.github.io/Banqi.1147128/",
+        checkers: "https://sallyenya17-cpu.github.io/Chinese-checkers.1147128/",
+        gomoku: "https://sallyenya17-cpu.github.io/Gomoku.1147128/",
+      };
+
+      const QA_ITEMS = [
+        {
+          q: "Q1：要怎麼開始玩遊戲？",
+          a: "直接點擊雲朵上方的小標籤按鈕，確認後就會另開新分頁進入對應遊戲。",
+        },
+        {
+          q: "Q2：要怎麼旋轉與縮放畫面？",
+          a: "電腦用滑鼠拖拉旋轉、滾輪縮放；手機用單指滑動旋轉、雙指縮放。",
+        },
+        {
+          q: "Q3：怎麼切換白天與夜晚？",
+          a: "點擊右上角的太陽／月亮滑動開關即可切換。",
+        },
+        {
+          q: "Q4：聲音可以關掉嗎？",
+          a: "可以，點擊右上角喇叭旁邊的開關即可靜音或開啟音效。",
+        },
+      ];
+
+      const qaListEl = document.getElementById("qa-list");
+      QA_ITEMS.forEach(({ q, a }) => {
+        const item = document.createElement("div");
+        item.className = "qa-item";
+        item.innerHTML = `<div class="qa-q">${q}</div><div class="qa-a">${a}</div>`;
+        qaListEl.appendChild(item);
+      });
+
+      const manualOverlay = document.getElementById("manual-overlay");
+      document.getElementById("manual-btn").addEventListener("click", () => {
+        manualOverlay.classList.add("show");
+        playTone(500, 0.12, 620);
+      });
+      document.getElementById("manual-close").addEventListener("click", () => {
+        manualOverlay.classList.remove("show");
+        playTone(380, 0.1);
+      });
+      manualOverlay.addEventListener("click", (e) => {
+        if (e.target === manualOverlay) {
+          manualOverlay.classList.remove("show");
+          playTone(380, 0.1);
+        }
+      });
+
+      const CLOUD_DEFS = [
+        {
+          id: "game2048",
+          name: "2048",
+          desc: "合併相同數字方塊，挑戰 2048！",
+          pos: [-20.5, 1.2, -1.8],
+          mood: "smile",
+          scale: 1.48,
+        },
+        {
+          id: "memory",
+          name: "翻牌記憶",
+          desc: "記住翻開的圖案，完成所有配對。",
+          pos: [-10.2, -2.0, 2.8],
+          mood: "wink",
+          scale: 1.42,
+        },
+        {
+          id: "chess",
+          name: "象棋(暗棋)",
+          desc: "經典橫向暗棋對戰，考驗運氣與策略。",
+          pos: [0.2, 2.6, -2.6],
+          mood: "happy",
+          scale: 1.52,
+        },
+        {
+          id: "checkers",
+          name: "跳棋",
+          desc: "支援真人與電腦對戰的跳棋棋盤。",
+          pos: [10.6, -1.4, 2.2],
+          mood: "warm",
+          scale: 1.44,
+        },
+        {
+          id: "gomoku",
+          name: "五子棋",
+          desc: "支援單人對電腦與雙人對戰的五子棋！",
+          pos: [20.8, 1.8, -1.2],
+          mood: "tongue",
+          scale: 1.4,
+        },
+      ];
+
+      let audioCtx = null,
+        soundOn = true;
+      function playTone(freq = 520, duration = 0.14, endFreq = null) {
+        if (!soundOn) return;
+        if (!audioCtx)
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator(),
+          g = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (endFreq)
+          osc.frequency.exponentialRampToValueAtTime(
+            endFreq,
+            audioCtx.currentTime + duration,
+          );
+        g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(
+          0.001,
+          audioCtx.currentTime + duration,
+        );
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration + 0.01);
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
+      }
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(
+        46,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        280,
+      );
+      camera.position.set(0, 6.2, 34);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+      });
+      renderer.setClearColor(0x000000, 0);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      document.getElementById("canvas-wrap").appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 12;
+      controls.maxDistance = 68;
+      controls.target.set(0, 0.6, 0);
+
+      const hemi = new THREE.HemisphereLight(0xffffff, 0x9ab5c7, 1.08);
+      scene.add(hemi);
+      const dir = new THREE.DirectionalLight(0xfffaf2, 0.88);
+      dir.position.set(16, 26, 14);
+      scene.add(dir);
+
+      const skyStarGeo = new THREE.BufferGeometry(),
+        skyStarPos = [];
+      for (let i = 0; i < 240; i++) {
+        const r = 68 + Math.random() * 58;
+        const t = Math.random() * Math.PI * 2;
+        const p = Math.random() * Math.PI * 0.52;
+        skyStarPos.push(
+          r * Math.sin(p) * Math.cos(t),
+          Math.max(4, r * Math.cos(p) - 10),
+          r * Math.sin(p) * Math.sin(t),
+        );
+      }
+      skyStarGeo.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(skyStarPos, 3),
+      );
+      const skyStarMat = new THREE.PointsMaterial({
+        color: 0xfff5d6,
+        size: 1.0,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      });
+      const skyStars = new THREE.Points(skyStarGeo, skyStarMat);
+      skyStars.visible = false;
+      scene.add(skyStars);
+
+      const cityGroup = new THREE.Group();
+      const roadMat = new THREE.MeshStandardMaterial({
+        color: 0x9fb4c2,
+        roughness: 0.92,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+      });
+      const cityMat = new THREE.MeshStandardMaterial({
+        color: 0xaec3d1,
+        roughness: 0.86,
+        metalness: 0.03,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+      });
+      const cityTopMat = new THREE.MeshStandardMaterial({
+        color: 0xc9d9e3,
+        roughness: 0.82,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+      });
+      const treeMat = new THREE.MeshStandardMaterial({
+        color: 0x9ab8aa,
+        roughness: 0.85,
+        transparent: true,
+        opacity: 0.16,
+        depthWrite: false,
+      });
+      const carMat = new THREE.MeshStandardMaterial({
+        color: 0xd9b39c,
+        roughness: 0.55,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      });
+      const movingCars = [];
+
+      function buildNaturalCity() {
+        const baseY = -19.2;
+        const rng = (seed) => {
+          const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+          return x - Math.floor(x);
+        };
+
+        const roads = [
+          { x: 0, z: -4, len: 76, w: 2.3, rot: 0.14 },
+          { x: -2, z: 10, len: 68, w: 1.9, rot: -0.18 },
+          { x: -14, z: 2, len: 58, w: 2.0, rot: 1.38 },
+          { x: 11, z: -1, len: 62, w: 2.1, rot: 1.72 },
+        ];
+        roads.forEach((r, i) => {
+          const road = new THREE.Mesh(
+            new THREE.BoxGeometry(r.len, 0.16, r.w),
+            roadMat,
+          );
+          road.position.set(r.x, baseY + 0.05, r.z);
+          road.rotation.y = r.rot;
+          cityGroup.add(road);
+
+          const car = new THREE.Mesh(
+            new THREE.BoxGeometry(1.2, 0.5, 0.65),
+            carMat,
+          );
+          car.rotation.y = r.rot;
+          cityGroup.add(car);
+          movingCars.push({
+            mesh: car,
+            cx: r.x,
+            cz: r.z,
+            rot: r.rot,
+            halfLen: r.len * 0.44,
+            pos: (i % 2 === 0 ? -1 : 1) * (r.len * 0.2),
+            dir: i % 2 === 0 ? 1 : -1,
+            speed: 0.045 + (i % 3) * 0.015,
+          });
+        });
+
+        for (let i = 0; i < 68; i++) {
+          const angle = rng(i * 3 + 1) * Math.PI * 2;
+          const dist = 4 + Math.pow(rng(i * 3 + 2), 0.78) * 32;
+          const x = Math.cos(angle) * dist * 1.15;
+          const z = Math.sin(angle) * dist * 0.85;
+          const rot = (rng(i * 5 + 3) - 0.5) * 0.65;
+
+          if (rng(i * 7 + 4) < 0.28) {
+            const cluster = 2 + Math.floor(rng(i * 11) * 3);
+            for (let k = 0; k < cluster; k++) {
+              const tr = 0.55 + rng(i * 13 + k) * 0.6;
+              const tree = new THREE.Mesh(
+                new THREE.SphereGeometry(tr, 10, 8),
+                treeMat,
+              );
+              tree.position.set(
+                x + (rng(i * 17 + k) - 0.5) * 2.8,
+                baseY + tr * 0.85,
+                z + (rng(i * 19 + k) - 0.5) * 2.8,
+              );
+              cityGroup.add(tree);
+            }
+            continue;
+          }
+          const w = 1.3 + rng(i * 23) * 2.4;
+          const d = 1.3 + rng(i * 29) * 2.4;
+          const h = 1.5 + Math.pow(rng(i * 31), 1.65) * 9.0;
+          const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cityMat);
+          bldg.position.set(x, baseY + h / 2, z);
+          bldg.rotation.y = rot;
+          cityGroup.add(bldg);
+          if (h > 5.0 && rng(i * 37) > 0.45) {
+            const crown = new THREE.Mesh(
+              new THREE.BoxGeometry(w * 0.58, 1.1, d * 0.58),
+              cityTopMat,
+            );
+            crown.position.set(x, baseY + h + 0.55, z);
+            crown.rotation.y = rot;
+            cityGroup.add(crown);
+          }
+        }
+        scene.add(cityGroup);
+      }
+      buildNaturalCity();
+
+      // 白天飛機（2 架、有大有小、時不時出現：淡色機身＋頭藍尾紅、無表情）
+      const planeLightMat = new THREE.MeshStandardMaterial({
+        color: 0xf7f5f0,
+        roughness: 0.34,
+        metalness: 0.04,
+      });
+      const planeBlueMat = new THREE.MeshStandardMaterial({
+        color: 0x5d8aa8,
+        roughness: 0.4,
+        metalness: 0.05,
+      });
+      const planeRedMat = new THREE.MeshStandardMaterial({
+        color: 0xd96b6b,
+        roughness: 0.42,
+        metalness: 0.05,
+      });
+      const planes = [];
+
+      function createPlane(y, z, speed, scale, cooldown, initialDelay) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.66, 18, 14),
+          planeLightMat,
+        );
+        body.scale.set(2.4, 0.88, 0.88);
+        g.add(body);
+
+        const noseBlue = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 14, 12),
+          planeBlueMat,
+        );
+        noseBlue.scale.set(1.25, 0.78, 0.78);
+        noseBlue.position.set(1.18, 0.02, 0);
+        g.add(noseBlue);
+
+        const wing = new THREE.Mesh(
+          new THREE.SphereGeometry(0.58, 16, 12),
+          planeLightMat,
+        );
+        wing.scale.set(0.88, 0.22, 3.4);
+        wing.position.set(0.05, -0.05, 0);
+        g.add(wing);
+
+        const wingBlueStripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.16, 0.72),
+          planeBlueMat,
+        );
+        wingBlueStripe.position.set(0.05, 0.03, 0.62);
+        g.add(wingBlueStripe);
+
+        const wingRedStripe = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.16, 0.72),
+          planeRedMat,
+        );
+        wingRedStripe.position.set(0.05, 0.03, -0.62);
+        g.add(wingRedStripe);
+
+        const tailRed = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 14, 12),
+          planeRedMat,
+        );
+        tailRed.scale.set(0.68, 1.5, 0.26);
+        tailRed.position.set(-1.22, 0.58, 0);
+        tailRed.rotation.z = -0.25;
+        g.add(tailRed);
+
+        const hTail = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32, 12, 10),
+          planeLightMat,
+        );
+        hTail.scale.set(0.62, 0.18, 1.6);
+        hTail.position.set(-1.18, 0.18, 0);
+        g.add(hTail);
+
+        g.scale.setScalar(scale);
+        g.position.set(-56, y, z);
+        g.visible = false;
+        scene.add(g);
+        planes.push({
+          group: g,
+          baseY: y,
+          speed,
+          cooldown,
+          waitTimer: initialDelay,
+          active: false,
+          phase: Math.random() * 6,
+        });
+      }
+      createPlane(11.4, -15, 0.088, 1.28, 10.5, 1.2);
+      createPlane(7.6, -22, 0.068, 0.82, 13.0, 7.5);
+
+      function makeFaceTexture(mood, sleeping, strokeColor = "#3a4d5c") {
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 128;
+        const ctx = c.getContext("2d");
+        ctx.strokeStyle = strokeColor;
+        ctx.fillStyle = strokeColor;
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = "round";
+
+        ctx.fillStyle = "rgba(235, 138, 128, 0.68)";
+        ctx.beginPath();
+        ctx.ellipse(58, 76, 16, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(198, 76, 16, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = strokeColor;
+        if (sleeping) {
+          ctx.beginPath();
+          ctx.arc(86, 62, 14, 0.15, Math.PI - 0.15);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(170, 62, 14, 0.15, Math.PI - 0.15);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(128, 78, 7, 0.2, Math.PI - 0.2);
+          ctx.stroke();
+          return new THREE.CanvasTexture(c);
+        }
+
+        if (mood === "wink") {
+          ctx.beginPath();
+          ctx.arc(86, 58, 13, Math.PI + 0.2, -0.2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(170, 58, 10, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (mood === "happy") {
+          ctx.beginPath();
+          ctx.arc(86, 60, 12, Math.PI + 0.15, -0.15);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(170, 60, 12, Math.PI + 0.15, -0.15);
+          ctx.stroke();
+        } else if (mood === "warm") {
+          ctx.beginPath();
+          ctx.arc(86, 58, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(170, 60, 11.5, Math.PI + 0.15, -0.15);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(86, 58, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(170, 58, 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (mood === "smile" || mood === "happy" || mood === "warm") {
+          ctx.beginPath();
+          ctx.arc(128, 66, 18, 0.15, Math.PI - 0.15);
+          ctx.stroke();
+        } else if (mood === "wink") {
+          ctx.beginPath();
+          ctx.arc(128, 68, 13, 0.2, Math.PI - 0.2);
+          ctx.stroke();
+        } else if (mood === "tongue") {
+          ctx.beginPath();
+          ctx.arc(128, 68, 15, 0, Math.PI);
+          ctx.stroke();
+          ctx.fillStyle = "#e89894";
+          ctx.beginPath();
+          ctx.arc(128, 76, 8, 0, Math.PI);
+          ctx.fill();
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      // 小雲朵共用積木（圓潤黏土白雲）
+      function makeMiniCloud(scale = 1, y = -1.25, z = 1.15) {
+        const c = new THREE.Group();
+        const cloudMat = new THREE.MeshStandardMaterial({
+          color: 0xf4f7fb,
+          roughness: 0.42,
+          metalness: 0.02,
+        });
+        const puffs = [
+          [0.0, 0.22, 0.0, 1.25, 0.95, 0.95],
+          [-1.05, -0.15, 0.08, 0.92, 0.78, 0.85],
+          [1.05, -0.18, 0.06, 0.88, 0.72, 0.82],
+          [-0.45, 0.55, -0.04, 0.8, 0.68, 0.78],
+          [0.48, 0.48, 0.02, 0.75, 0.62, 0.75],
+        ];
+        puffs.forEach(([x, py, pz, sx, sy, sz]) => {
+          const m = new THREE.Mesh(
+            new THREE.SphereGeometry(1, 20, 16),
+            cloudMat,
+          );
+          m.position.set(x, py, pz);
+          m.scale.set(sx, sy, sz);
+          c.add(m);
+        });
+        c.scale.setScalar(scale);
+        c.position.set(0.35, y, z);
+        return c;
+      }
+
+      // 3D 立體亮黃光澤太陽＋表情＋前側小雲朵
+      function createSunCharacter() {
+        const group = new THREE.Group();
+
+        const sunMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffd026,
+          emissive: 0xff9f00,
+          emissiveIntensity: 0.18,
+          roughness: 0.22,
+          metalness: 0.04,
+          clearcoat: 0.65,
+          clearcoatRoughness: 0.18,
+        });
+
+        const core = new THREE.Mesh(
+          new THREE.SphereGeometry(2.05, 32, 24),
+          sunMat,
+        );
+        core.position.set(-0.75, 0.55, 0);
+        group.add(core);
+
+        const raysGroup = new THREE.Group();
+        raysGroup.position.set(-0.75, 0.55, 0);
+        const rayCount = 8;
+        for (let i = 0; i < rayCount; i++) {
+          const angle = (i / rayCount) * Math.PI * 2;
+          const ray = new THREE.Mesh(
+            new THREE.ConeGeometry(0.68, 1.35, 16),
+            sunMat,
+          );
+          ray.position.set(Math.cos(angle) * 2.18, Math.sin(angle) * 2.18, 0);
+          ray.rotation.z = angle - Math.PI / 2;
+          raysGroup.add(ray);
+        }
+        group.add(raysGroup);
+
+        const sunFace = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.35, 1.18),
+          new THREE.MeshBasicMaterial({
+            map: makeFaceTexture("happy", true, "#754d1b"),
+            transparent: true,
+            depthWrite: false,
+          }),
+        );
+        sunFace.position.set(-0.75, 0.72, 2.08);
+        group.add(sunFace);
+
+        group.add(makeMiniCloud(1.18, -0.75, 1.45));
+        group.position.set(20, 12.2, -24);
+        group.userData.raysGroup = raysGroup;
+        return group;
+      }
+
+      // 3D 立體五角星（圓角感）
+      function makeMiniStar(size = 0.65, x = 0, y = 0, z = 0) {
+        const starShape = new THREE.Shape();
+        const spikes = 5,
+          outerR = size,
+          innerR = size * 0.48;
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = (i * Math.PI) / spikes - Math.PI / 2;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) starShape.moveTo(px, py);
+          else starShape.lineTo(px, py);
+        }
+        starShape.closePath();
+
+        const starGeo = new THREE.ExtrudeGeometry(starShape, {
+          depth: size * 0.28,
+          bevelEnabled: true,
+          bevelSegments: 8,
+          bevelSize: size * 0.11,
+          bevelThickness: size * 0.11,
+          curveSegments: 24,
+        });
+        starGeo.center();
+
+        const starMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffd22e,
+          emissive: 0xffa600,
+          emissiveIntensity: 0.2,
+          roughness: 0.24,
+          clearcoat: 0.6,
+          clearcoatRoughness: 0.2,
+        });
+        const mesh = new THREE.Mesh(starGeo, starMat);
+        mesh.position.set(x, y, z);
+        return mesh;
+      }
+
+      // 3D 立體金黃彎月（邊緣修順、保留彎月形狀）＋表情＋3 顆小星星＋前側小雲朵
+      function createMoonCharacter() {
+        const group = new THREE.Group();
+
+        const shape = new THREE.Shape();
+        shape.moveTo(0.88, 2.22);
+        shape.bezierCurveTo(-1.15, 2.55, -2.55, 1.38, -2.28, -0.45);
+        shape.bezierCurveTo(-2.02, -2.28, -0.25, -2.68, 1.28, -2.02);
+        shape.bezierCurveTo(-0.32, -1.52, -0.58, -0.25, -0.32, 0.92);
+        shape.bezierCurveTo(-0.12, 1.72, 0.35, 2.04, 0.88, 2.22);
+        shape.closePath();
+
+        const moonGeo = new THREE.ExtrudeGeometry(shape, {
+          depth: 0.78,
+          bevelEnabled: true,
+          bevelSegments: 12,
+          bevelSize: 0.22,
+          bevelThickness: 0.22,
+          curveSegments: 64,
+        });
+        moonGeo.center();
+
+        const moonMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffc629,
+          emissive: 0xff9500,
+          emissiveIntensity: 0.2,
+          roughness: 0.22,
+          metalness: 0.05,
+          clearcoat: 0.68,
+          clearcoatRoughness: 0.16,
+        });
+        const moonBody = new THREE.Mesh(moonGeo, moonMat);
+        moonBody.position.set(0.35, 0.72, 0);
+        moonBody.rotation.z = -0.38;
+        group.add(moonBody);
+
+        const moonFace = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.75, 0.88),
+          new THREE.MeshBasicMaterial({
+            map: makeFaceTexture("happy", true, "#755320"),
+            transparent: true,
+            depthWrite: false,
+          }),
+        );
+        moonFace.position.set(-0.62, 0.88, 0.66);
+        moonFace.rotation.z = 0.24;
+        group.add(moonFace);
+
+        group.add(makeMiniStar(0.45, -2.15, 2.25, 0.55));
+        group.add(makeMiniStar(0.68, -2.75, 0.65, 0.75));
+        group.add(makeMiniStar(0.48, 1.85, 0.95, 0.55));
+
+        group.add(makeMiniCloud(1.2, -0.82, 1.55));
+        group.position.set(20, 12.2, -24);
+        return group;
+      }
+
+      const sunChar = createSunCharacter();
+      scene.add(sunChar);
+
+      const moonChar = createMoonCharacter();
+      moonChar.visible = false;
+      scene.add(moonChar);
+
+      const cloudActors = [];
+      const labelsLayer = document.getElementById("labels-layer");
+
+      function buildClouds() {
+        CLOUD_DEFS.forEach((def, idx) => {
+          const group = new THREE.Group();
+          group.position.set(...def.pos);
+          group.scale.setScalar(def.scale);
+
+          const mat = new THREE.MeshStandardMaterial({
+            color: 0xfffaf7,
+            roughness: 0.34,
+            metalness: 0.05,
+          });
+          const puffs = [
+            [0, 0, 0, 1.65, 1.12, 1.28],
+            [-1.42, -0.14, 0.1, 1.18, 0.9, 1.05],
+            [1.42, -0.14, -0.1, 1.22, 0.92, 1.05],
+            [-0.6, 0.78, 0.05, 1.0, 0.88, 0.98],
+            [0.68, 0.7, 0.1, 0.94, 0.82, 0.92],
+          ];
+          puffs.forEach(([x, y, z, sx, sy, sz]) => {
+            const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), mat);
+            m.position.set(x, y, z);
+            m.scale.set(sx, sy, sz);
+            group.add(m);
+          });
+
+          const faceMat = new THREE.MeshBasicMaterial({
+            map: makeFaceTexture(def.mood, false),
+            transparent: true,
+            depthWrite: false,
+          });
+          const face = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.2, 1.1),
+            faceMat,
+          );
+          face.position.set(0, 0.08, 1.32);
+          group.add(face);
+
+          scene.add(group);
+
+          const tag = document.createElement("button");
+          tag.className = "cloud-tag";
+          tag.textContent = def.name;
+          tag.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openConfirm(def);
+          });
+          labelsLayer.appendChild(tag);
+
+          cloudActors.push({
+            def,
+            group,
+            mat,
+            faceMat,
+            tag,
+            baseY: def.pos[1],
+            phase: idx * 1.3,
+          });
+        });
+      }
+      buildClouds();
+
+      let pendingCloud = null;
+      const confirmOverlay = document.getElementById("confirm-overlay");
+      function openConfirm(def) {
+        pendingCloud = def;
+        document.getElementById("confirm-title").textContent = def.name;
+        document.getElementById("confirm-desc").textContent =
+          `${def.desc}\n是否要另開分頁進入「${def.name}」呢？`;
+        confirmOverlay.classList.add("show");
+        playTone(460, 0.14, 620);
+      }
+      document.getElementById("confirm-yes").addEventListener("click", () => {
+        confirmOverlay.classList.remove("show");
+        if (!pendingCloud) return;
+        const url = GAME_LINKS[pendingCloud.id];
+        if (url) window.open(url, "_blank", "noopener,noreferrer");
+        else showToast(`尚未設定「${pendingCloud.name}」連結！`);
+        playTone(580, 0.16, 780);
+      });
+      document.getElementById("confirm-no").addEventListener("click", () => {
+        confirmOverlay.classList.remove("show");
+        playTone(360, 0.1);
+      });
+
+      let isNight = false;
+      function applyTheme(night) {
+        isNight = night;
+        document.body.classList.toggle("night", night);
+        document.getElementById("theme-icon").textContent = night ? "🌙" : "☀️";
+        sunChar.visible = !night;
+        moonChar.visible = night;
+        skyStars.visible = night;
+        if (night) {
+          planes.forEach((p) => {
+            p.group.visible = false;
+          });
+        }
+        hemi.intensity = night ? 0.58 : 1.08;
+        dir.intensity = night ? 0.48 : 0.88;
+
+        roadMat.color.setHex(night ? 0x566c85 : 0x9fb4c2);
+        cityMat.color.setHex(night ? 0x627a94 : 0xaec3d1);
+        cityTopMat.color.setHex(night ? 0x94adc7 : 0xc9d9e3);
+        treeMat.color.setHex(night ? 0x5b7d75 : 0x9ab8aa);
+        carMat.color.setHex(night ? 0xf2d19b : 0xd9b39c);
+
+        cloudActors.forEach((item) => {
+          item.mat.color.setHex(night ? 0x879bb3 : 0xfffaf7);
+          item.faceMat.map = makeFaceTexture(item.def.mood, night);
+          item.faceMat.needsUpdate = true;
+        });
+      }
+      document
+        .getElementById("night-toggle")
+        .addEventListener("change", (e) => {
+          applyTheme(e.target.checked);
+          playTone(e.target.checked ? 330 : 620, 0.16);
+        });
+
+      document
+        .getElementById("sound-toggle")
+        .addEventListener("change", (e) => {
+          soundOn = e.target.checked;
+          document.getElementById("sound-icon").textContent = soundOn
+            ? "🔊"
+            : "🔇";
+          if (soundOn) playTone(660, 0.12);
+        });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const tmpV = new THREE.Vector3();
+      const camDir = new THREE.Vector3();
+      let t = 0;
+      function animate() {
+        requestAnimationFrame(animate);
+        t += 0.018;
+        controls.update();
+
+        camera.getWorldDirection(camDir);
+        const starFade = THREE.MathUtils.clamp((-camDir.y - 0.12) / 0.45, 0, 1);
+        skyStarMat.opacity = isNight ? 0.9 * (1 - starFade) : 0;
+        skyStars.visible = isNight && skyStarMat.opacity > 0.02;
+
+        const topDownFactor = THREE.MathUtils.clamp(
+          (camera.position.y - 2.5) / 17,
+          0.16,
+          1,
+        );
+        const dayUpwardHide = isNight
+          ? 1
+          : THREE.MathUtils.clamp((-camDir.y + 0.04) / 0.24, 0, 1);
+        const cityOpacityScale = isNight
+          ? topDownFactor
+          : topDownFactor * dayUpwardHide;
+
+        roadMat.opacity = (isNight ? 0.18 : 0.14) * cityOpacityScale;
+        cityMat.opacity = (isNight ? 0.2 : 0.15) * cityOpacityScale;
+        cityTopMat.opacity = (isNight ? 0.28 : 0.2) * cityOpacityScale;
+        treeMat.opacity = (isNight ? 0.22 : 0.17) * cityOpacityScale;
+        carMat.opacity = (isNight ? 0.42 : 0.26) * cityOpacityScale;
+        cityGroup.visible = cityOpacityScale > 0.01;
+
+        movingCars.forEach((c) => {
+          c.pos += c.dir * c.speed;
+          if (c.pos > c.halfLen) c.pos = -c.halfLen;
+          if (c.pos < -c.halfLen) c.pos = c.halfLen;
+          c.mesh.position.set(
+            c.cx + Math.cos(c.rot) * c.pos,
+            -18.84,
+            c.cz - Math.sin(c.rot) * c.pos,
+          );
+        });
+
+        if (!isNight) {
+          planes.forEach((p) => {
+            if (!p.active) {
+              p.waitTimer -= 0.018;
+              p.group.visible = false;
+              if (p.waitTimer <= 0) {
+                p.active = true;
+                p.group.visible = true;
+                p.group.position.x = -56;
+              }
+              return;
+            }
+            p.group.position.x += p.speed;
+            p.group.position.y = p.baseY + Math.sin(t * 0.9 + p.phase) * 0.25;
+            if (p.group.position.x > 52) {
+              p.active = false;
+              p.group.visible = false;
+              p.waitTimer = p.cooldown;
+            }
+          });
+        } else {
+          planes.forEach((p) => {
+            p.group.visible = false;
+          });
+        }
+
+        sunChar.userData.raysGroup.rotation.z = t * 0.45;
+        sunChar.position.y = 12.2 + Math.sin(t * 1.1) * 0.38;
+
+        moonChar.position.y = 12.2 + Math.sin(t * 0.8 + 1.2) * 0.32;
+
+        cloudActors.forEach((item) => {
+          item.group.position.y =
+            item.baseY + Math.sin(t + item.phase) * (isNight ? 0.18 : 0.36);
+          tmpV.copy(item.group.position);
+          tmpV.y += 1.85 * item.def.scale;
+          tmpV.project(camera);
+          if (tmpV.z > 1) {
+            item.tag.style.display = "none";
+          } else {
+            item.tag.style.display = "block";
+            item.tag.style.left =
+              (tmpV.x * 0.5 + 0.5) * window.innerWidth + "px";
+            item.tag.style.top =
+              (-tmpV.y * 0.5 + 0.5) * window.innerHeight + "px";
+          }
+        });
+
+        renderer.render(scene, camera);
+      }
+      animate();
+    </script>
+  </body>
+</html>
